@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Knowledge Search Assistant</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+        
+        .chat-container {
+            padding: 30px;
+            min-height: 400px;
+        }
+        
+        .upload-section {
+            margin-bottom: 25px;
+            padding: 20px;
+            border: 2px dashed #cfd8dc;
+            border-radius: 12px;
+            background: #f8fbff;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+        }
+        
+        .upload-section label {
+            font-weight: 600;
+            color: #455a64;
+        }
+        
+        #documentInput {
+            flex: 1;
+        }
+        
+        #uploadButton {
+            padding: 12px 20px;
+            background: #2bbbad;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        
+        #uploadButton:hover {
+            transform: translateY(-2px);
+        }
+        
+        #uploadButton:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .input-section {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        #questionInput {
+            flex: 1;
+            padding: 15px;
+            border: 2px solid #e1e5e9;
+            border-radius: 10px;
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+        
+        #questionInput:focus {
+            border-color: #4facfe;
+        }
+        
+        #askButton {
+            padding: 15px 25px;
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        
+        #askButton:hover {
+            transform: translateY(-2px);
+        }
+        
+        #askButton:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .response-section {
+            margin-top: 30px;
+        }
+        
+        .question-bubble {
+            background: #f1f3f4;
+            padding: 15px;
+            border-radius: 15px 15px 15px 0;
+            margin-bottom: 15px;
+            max-width: 80%;
+        }
+        
+        .answer-bubble {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 15px 15px 0 15px;
+            margin-left: auto;
+            max-width: 80%;
+        }
+        
+        .loading {
+            text-align: center;
+            color: #666;
+            font-style: italic;
+            padding: 20px;
+        }
+        
+        .error {
+            background: #ffebee;
+            color: #c62828;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+        }
+        
+        .status {
+            text-align: center;
+            padding: 10px;
+            background: #e8f5e8;
+            color: #2e7d32;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .status.error {
+            background: #ffebee;
+            color: #c62828;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🧠 Knowledge Search Assistant</h1>
+            <p>Ask questions about your document and get AI-powered answers</p>
+        </div>
+        
+        <div class="chat-container">
+            <div id="statusMessage" class="status">
+                📄 Upload a PDF to get started.
+            </div>
+            
+            <div class="upload-section">
+                <label for="documentInput">Select PDF document:</label>
+                <input 
+                    type="file" 
+                    id="documentInput" 
+                    accept="application/pdf"
+                >
+                <button id="uploadButton" onclick="uploadDocument()">Upload & Process</button>
+            </div>
+            
+            <div class="input-section">
+                <input 
+                    type="text" 
+                    id="questionInput" 
+                    placeholder="Ask a question about the document..."
+                    onkeypress="handleKeyPress(event)"
+                    disabled
+                >
+                <button id="askButton" onclick="askQuestion()" disabled>Ask Question</button>
+            </div>
+            
+            <div id="responseArea"></div>
+        </div>
+    </div>
+
+    <script>
+        let isLoading = false;
+        let systemReady = false;
+        
+        // Check system status when page loads
+        checkStatus();
+        
+        async function checkStatus() {
+            try {
+                const response = await fetch('/status');
+                const data = await response.json();
+                
+                const statusElement = document.getElementById('statusMessage');
+                const questionInput = document.getElementById('questionInput');
+                const askButton = document.getElementById('askButton');
+                
+                if (data.initialized) {
+                    systemReady = true;
+                    statusElement.innerHTML = data.source 
+                        ? `✅ Ready! Document loaded: <strong>${data.source}</strong>`
+                        : '✅ System is ready! Ask your first question.';
+                    statusElement.className = 'status';
+                    questionInput.disabled = false;
+                    askButton.disabled = false;
+                } else {
+                    systemReady = false;
+                    statusElement.innerHTML = '📄 Upload a PDF to get started.';
+                    statusElement.className = 'status';
+                    questionInput.disabled = true;
+                    askButton.disabled = true;
+                }
+            } catch (error) {
+                console.error('Status check failed:', error);
+            }
+        }
+        
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                askQuestion();
+            }
+        }
+        
+        async function askQuestion() {
+            if (isLoading) return;
+            if (!systemReady) {
+                alert('Please upload a PDF before asking questions.');
+                return;
+            }
+            
+            const questionInput = document.getElementById('questionInput');
+            const askButton = document.getElementById('askButton');
+            const responseArea = document.getElementById('responseArea');
+            const question = questionInput.value.trim();
+            
+            if (!question) {
+                alert('Please enter a question');
+                return;
+            }
+            
+            // Show loading state
+            isLoading = true;
+            askButton.disabled = true;
+            askButton.textContent = 'Thinking...';
+            
+            // Add question to response area
+            const questionElement = document.createElement('div');
+            questionElement.className = 'question-bubble';
+            questionElement.innerHTML = `<strong>You:</strong> ${question}`;
+            responseArea.appendChild(questionElement);
+            
+            // Show loading indicator
+            const loadingElement = document.createElement('div');
+            loadingElement.className = 'loading';
+            loadingElement.id = 'loadingIndicator';
+            loadingElement.textContent = '🤔 Thinking...';
+            responseArea.appendChild(loadingElement);
+            
+            // Clear input
+            questionInput.value = '';
+            
+            try {
+                const response = await fetch('/ask', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ question: question })
+                });
+                
+                const data = await response.json();
+                
+                // Remove loading indicator
+                document.getElementById('loadingIndicator').remove();
+                
+                if (data.error) {
+                    const errorElement = document.createElement('div');
+                    errorElement.className = 'error';
+                    errorElement.innerHTML = `<strong>Error:</strong> ${data.error}`;
+                    responseArea.appendChild(errorElement);
+                } else {
+                    const answerElement = document.createElement('div');
+                    answerElement.className = 'answer-bubble';
+                    answerElement.innerHTML = `<strong>Assistant:</strong> ${data.answer}`;
+                    responseArea.appendChild(answerElement);
+                }
+                
+                // Scroll to bottom
+                responseArea.scrollTop = responseArea.scrollHeight;
+                
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('loadingIndicator').remove();
+                
+                const errorElement = document.createElement('div');
+                errorElement.className = 'error';
+                errorElement.innerHTML = `<strong>Network Error:</strong> Failed to connect to server`;
+                responseArea.appendChild(errorElement);
+            } finally {
+                // Reset loading state
+                isLoading = false;
+                askButton.disabled = false;
+                askButton.textContent = 'Ask Question';
+            }
+        }
+        
+        async function uploadDocument() {
+            const uploadButton = document.getElementById('uploadButton');
+            const documentInput = document.getElementById('documentInput');
+            const statusElement = document.getElementById('statusMessage');
+            const questionInput = document.getElementById('questionInput');
+            const askButton = document.getElementById('askButton');
+            
+            const file = documentInput.files[0];
+            if (!file) {
+                alert('Please select a PDF file to upload.');
+                return;
+            }
+            
+            const formData = new FormData();
+            formData.append('document', file);
+            
+            uploadButton.disabled = true;
+            uploadButton.textContent = 'Uploading...';
+            statusElement.innerHTML = '⏳ Processing document... please wait.';
+            statusElement.className = 'status';
+            questionInput.disabled = true;
+            askButton.disabled = true;
+            systemReady = false;
+            
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData,
+                });
+                
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.error || 'Upload failed');
+                }
+                
+                statusElement.innerHTML = `✅ Document processed: <strong>${data.source}</strong>. You can now ask questions.`;
+                statusElement.className = 'status';
+                systemReady = true;
+                questionInput.disabled = false;
+                askButton.disabled = false;
+                documentInput.value = '';
+            } catch (error) {
+                console.error('Upload failed:', error);
+                statusElement.innerHTML = `❌ ${error.message}`;
+                statusElement.className = 'status error';
+                systemReady = false;
+            } finally {
+                uploadButton.disabled = false;
+                uploadButton.textContent = 'Upload & Process';
+            }
+        }
+        
+        // Auto-focus on input
+        document.getElementById('questionInput').disabled = true;
+        document.getElementById('askButton').disabled = true;
+    </script>
+</body>
+</html>
